@@ -10,9 +10,10 @@ const basePath =
 export default defineConfig({
   base: basePath,
   plugins: [react()],
-  esbuild: {
-    jsx: 'automatic',
-  },
+  // Vitest bundles an older Vite that reads JSX settings from here.
+  ...(process.env.VITEST ? { esbuild: { jsx: 'automatic' } } : {}),
+  // three.js is one large chunk, loaded only when the globe is opened.
+  build: { chunkSizeWarningLimit: 1000 },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.js'],

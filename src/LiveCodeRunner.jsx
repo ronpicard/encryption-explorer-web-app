@@ -7,6 +7,8 @@ import {
   vigenereEncrypt,
   xorBytes,
 } from './codeRunners'
+import { aesTrace, bytesToHex, hexToBytes } from './crypto/aes'
+import { lweDecrypt, lweEncrypt, lweKeygen } from './crypto/lattice'
 
 export function LiveCodeRunner({ topicId }) {
   switch (topicId) {
@@ -21,7 +23,7 @@ export function LiveCodeRunner({ topicId }) {
     case 'des':
       return <RunFeistel />
     case 'aes':
-      return <RunAesNote />
+      return <RunAes />
     case 'rsa':
       return <RunRsa />
     case 'pqc':
@@ -48,7 +50,7 @@ function RunCaesar() {
   const hasLetter = /[A-Z]/.test(displayText)
   return (
     <div className="live-panel">
-      <p className="live-hint">Same function as in the sample code above.</p>
+      <p className="live-hint">The same function as in the program below.</p>
       <label className="live-field">
         Letters (A–Z)
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={32} />
@@ -84,7 +86,7 @@ function RunSubst() {
   const result = useMemo(() => substEncrypt(text), [text])
   return (
     <div className="live-panel">
-      <p className="live-hint">Uses the fixed QWERTY… substitution alphabet from the sample.</p>
+      <p className="live-hint">Uses the fixed QWERTY… substitution alphabet from the program.</p>
       <label className="live-field">
         Plaintext
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={40} />
@@ -127,7 +129,7 @@ function RunXor() {
   }, [a, b])
   return (
     <div className="live-panel">
-      <p className="live-hint">One byte each: cipher = message XOR pad (same rule as xorBytes in the sample).</p>
+      <p className="live-hint">One byte each: cipher = message XOR pad (same rule).</p>
       <label className="live-field">
         Message byte (0–255)
         <input type="range" min={0} max={255} value={a} onChange={(e) => setA(Number(e.target.value))} />
@@ -154,7 +156,7 @@ function RunFeistel() {
   return (
     <div className="live-panel">
       <p className="live-hint">
-        Toy F(R) = (R×7+3) mod 16. New L = R, New R = L XOR F(R). Not DES—just shows the Feistel pattern.
+        Toy F(R) = (R×7+3) mod 16. New L = R, New R = L XOR F(R). This is the Feistel pattern, not DES itself.
       </p>
       <label className="live-field">
         L (0–15)
@@ -175,16 +177,27 @@ function RunFeistel() {
   )
 }
 
-function RunAesNote() {
+function RunAes() {
+  const [block, setBlock] = useState('00112233445566778899aabbccddeeff')
+  const [key, setKey] = useState('000102030405060708090a0b0c0d0e0f')
+  const ok = [block, key].every((h) => /^[0-9a-f]{32}$/i.test(h))
   return (
-    <div className="live-panel live-panel--static">
-      <p className="live-hint">
-        Full AES in the browser needs the Web Crypto API and binary buffers. The sample above is pseudocode for one round.
-      </p>
+    <div className="live-panel">
+      <p className="live-hint">One block of real AES-128. The preset is the FIPS 197 example.</p>
+      <label className="live-field">
+        Block (32 hex digits)
+        <input value={block} onChange={(e) => setBlock(e.target.value.trim())} maxLength={32} spellCheck="false" />
+      </label>
+      <label className="live-field">
+        Key (32 hex digits)
+        <input value={key} onChange={(e) => setKey(e.target.value.trim())} maxLength={32} spellCheck="false" />
+      </label>
       <Out>
-        <span>
-          In real code you&apos;d call <code>crypto.subtle.encrypt</code> with AES-GCM and a random IV—not a 10-line demo.
-        </span>
+        {ok ? (
+          <code>aes128(block, key) → {bytesToHex(aesTrace(hexToBytes(block), hexToBytes(key)).output)}</code>
+        ) : (
+          'Both fields need exactly 32 hex digits (0–9, a–f).'
+        )}
       </Out>
     </div>
   )
@@ -199,7 +212,7 @@ function RunRsa() {
   const back = useMemo(() => modPow(c, d, BigInt(n)), [c])
   return (
     <div className="live-panel">
-      <p className="live-hint">Same toy n=323, e=7, d=247 as in the sample. modPow matches the sample algorithm.</p>
+      <p className="live-hint">The same toy key as in the program: n = 323, e = 7, d = 247.</p>
       <label className="live-field">
         m (2–322)
         <input type="range" min={2} max={322} value={m} onChange={(ev) => setM(Number(ev.target.value))} />
@@ -215,11 +228,26 @@ function RunRsa() {
 }
 
 function RunPqc() {
+  const [noise, setNoise] = useState(2)
+  const results = useMemo(
+    () =>
+      Array.from({ length: 200 }, (_, i) => {
+        const key = lweKeygen(noise, i + 1)
+        return lweDecrypt(key.s, lweEncrypt(key, i % 2, i + 1)).bit === i % 2
+      }),
+    [noise],
+  )
+  const right = results.filter(Boolean).length
   return (
-    <div className="live-panel live-panel--static">
-      <p className="live-hint">Real Kyber/Dilithium use large polynomials and keys—no safe one-screen runner.</p>
+    <div className="live-panel">
+      <p className="live-hint">Sends 200 bits with fresh toy keys. More noise hides the secret better, until decryption fails.</p>
+      <label className="live-field">
+        Noise (0–24)
+        <input type="range" min={0} max={24} value={noise} onChange={(e) => setNoise(Number(e.target.value))} />
+        <span className="live-num">{noise}</span>
+      </label>
       <Out>
-        <span>Flow: Encaps(pk) → (c, ss); Decaps(sk, c) → ss. Your browser may already use hybrid PQ in TLS behind the scenes.</span>
+        <code>{right} of 200 bits arrive correctly</code>
       </Out>
     </div>
   )

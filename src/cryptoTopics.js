@@ -1,10 +1,8 @@
+import { SNIPPETS } from './snippets.js'
+
 /**
- * Educational order-of-magnitude notes (not formal security proofs).
- * "Classical PC" assumes a strong desktop; quantum rows describe known
- * asymptotic attacks (Grover / Shor) on idealized large machines.
- *
- * Historical attributions are simplified for teaching; several ideas were
- * discovered independently or refined over centuries.
+ * Teaching content. Facts were checked against NIST pages and published records in December 2026;
+ * break times are order-of-magnitude notes, not security proofs.
  */
 
 /** @param {ReadonlyArray<{ sortYear?: number, effectivenessRank?: number }>} topics
@@ -20,462 +18,373 @@ export function sortTopics(topics, sortMode) {
 }
 
 export const DISCLAIMER =
-  'Times are rough teaching estimates for key recovery or equivalent effort. Real attacks use side channels, implementation bugs, and leaked keys—often far faster than brute force.'
+  'Times are rough teaching estimates for recovering a key by the best known general attack. Real systems usually fall to something cheaper: leaked keys, bugs, side channels or people. The strength order compares different kinds of tool, so treat it as a guide.'
 
 export const GLOSSARY = {
   symmetric:
-    'Same secret key is used to encrypt and decrypt. Great for bulk data (fast), but you must already share the secret key safely.',
+    'One secret key both locks and unlocks. Fast enough for bulk data, but both sides must already share the key.',
   asymmetric:
-    'Two keys: a public key (shareable) and a private key (secret). Enables key exchange and signatures over the open internet; slower and uses larger math than symmetric crypto.',
+    'A public key anyone may hold and a private key that stays secret. It lets strangers agree on keys and check signatures, but it is slower, so it normally only sets up a symmetric key.',
 }
 
 export const TOPICS = [
   {
     id: 'caesar',
     title: 'Caesar cipher',
-    timeline: '~50 BC',
+    short: 'Caesar',
+    timeline: 'c. 50 BCE',
     sortYear: -50,
     kind: 'symmetric',
     effectivenessRank: 1,
-    effectivenessLabel: 'Very weak',
-    usedFor:
-      'Military and political messages in the Roman world; puzzles and simple obfuscation today.',
-    replacedBy:
-      'Any serious need for secrecy moved on to more complex ciphers; today it is mainly educational.',
+    effectivenessLabel: 'No protection',
+    hook: 'Turn one ring and the whole alphabet moves with it.',
+    usedFor: 'Private and military letters in late Republican Rome. Today: puzzles, teaching and ROT13 spoilers.',
+    replacedBy: 'Scrambled alphabets first, then ciphers that change alphabet as they go.',
     summary:
-      'Each letter moves forward in the alphabet by the same fixed number—like a secret “offset” everyone in your army agrees on. It is the simplest idea of encryption: fine if nobody is seriously analyzing the text, useless once someone counts how often letters appear.',
-    origin: { lat: 41.9028, lng: 12.4964, label: 'Roman Italy (Rome area — traditional use)' },
+      'Every letter moves the same number of places along the alphabet. The shift is the entire secret, and there are only 25 useful ones.',
+    origin: { lat: 41.9028, lng: 12.4964, city: 'Rome', label: 'Rome: where Suetonius places Caesar’s shifted letters' },
     invention: {
-      who: 'Named for Julius Caesar; Suetonius describes him using a letter shift for military messages.',
-      where: 'Roman Italy (Rome area — traditional use)',
-      when: 'c. 50 BCE (use); described in later Roman literature',
+      who: 'Named after **Julius Caesar**. Suetonius, writing about AD 121, says he put D for A, a shift of three. We do not know who used a shift first.',
+      where: 'Rome',
+      when: 'Used around 50 BCE; described by Suetonius about 170 years later',
       narrative:
-        'A substitution cipher with a **cyclic alphabet**: every letter moves by the same offset *k* modulo the alphabet size. It is one of the oldest “algorithmic” ciphers students still implement on day one.',
+        'Few of Caesar’s enemies could read Latin at all, so even this thin disguise bought time. The rotating disk you see here is later: Leon Battista Alberti described cipher disks around 1467.',
     },
     math: {
-      summary:
-        'Number the letters 0…25. Encryption adds a fixed key *k*; decryption subtracts *k*, always modulo 26 (wrap so Z+1 → A).',
-      formulas: [
-        'If Pᵢ is plaintext letter index and Cᵢ ciphertext: Cᵢ ≡ Pᵢ + k (mod 26)',
-        'Decrypt: Pᵢ ≡ Cᵢ − k (mod 26)',
-      ],
+      summary: 'Number the letters 0 to 25. Encrypting adds the key k, decrypting subtracts it, and both wrap around modulo 26.',
+      formulas: ['c = (p + k) mod 26', 'p = (c − k) mod 26'],
     },
     implementationSteps: [
-      'Choose alphabet (often A–Z) and integer shift *k* ∈ {0,…,25}.',
-      'Normalize text: uppercase, strip or pass through non-letters unchanged.',
-      'For each letter, map to index 0–25, add *k* mod 26, map back to a letter.',
-      'Decrypt by subtracting *k* mod 26 (or encrypt with 26−*k*).',
-      'Test vectors: empty string, all A’s, Z with k=1 wraps to A.',
+      'Pick a shift **k** from 1 to 25.',
+      'Turn each letter into a number, A = 0 to Z = 25. Leave spaces and punctuation alone.',
+      'Add **k** and wrap around modulo 26.',
+      'Turn the number back into a letter.',
+      'To decrypt, subtract **k**. Check the wrap: Z with k = 1 must give A.',
     ],
     flaws:
-      'Only 25 non-trivial shifts for English. Letter frequencies stay the same shape—E stays the “spikiest” letter, only relabeled—so frequency analysis or even eyeballing repeated pattern lengths finds *k* quickly. No key schedule, no diffusion: changing one plaintext letter changes only one ciphertext letter.',
+      'There are only 25 useful keys, and each letter keeps its habits: the common E simply becomes some other common letter. Changing one plaintext letter changes one ciphertext letter and nothing else.',
     classicalBreak:
-      'Brute force: at most 25 tries. Automated: score each candidate decryption with English letter-frequency chi-squared or simple “looks like words” heuristic; usually the correct *k* wins in one pass. Runtime is effectively instant on any phone.',
-    quantumBreak:
-      'There is no interesting quantum speedup here: the keyspace is ~5 bits. Grover’s √ speedup on unstructured search is irrelevant when classical search already finishes in microseconds. Quantum computers do not turn a 25-key cipher into a research problem.',
-    codeTitle: 'Shift each letter (wrap A–Z)',
-    code: `function caesarEncrypt(text, shift) {
-  const A = 65, Z = 90
-  return [...text.toUpperCase()]
-    .map((c) => {
-      if (c < 'A' || c > 'Z') return c
-      const x = c.charCodeAt(0) - A
-      return String.fromCharCode(A + ((x + shift) % 26))
-    })
-    .join('')
-}
-
-caesarEncrypt('HELLO', 3) // 'KHOOR'`,
+      'By hand, minutes. By computer, instant. Try all the shifts and keep the one whose letter counts look most like English. **Break it** does exactly that.',
+    quantumBreak: 'Irrelevant. There is nothing left to speed up when a person can try every key on paper.',
+    timeToBreak: 'Instant',
+    codeTitle: 'Shift every letter, then try every key',
+    code: SNIPPETS.caesar,
   },
   {
     id: 'substitution',
     title: 'Monoalphabetic substitution',
-    timeline: '~1400s–1700s',
-    sortYear: 1400,
+    short: 'Substitution',
+    timeline: 'Antiquity–1700s',
+    sortYear: 850,
     kind: 'symmetric',
     effectivenessRank: 2,
     effectivenessLabel: 'Weak',
-    usedFor:
-      'Handwritten secret correspondence and early diplomacy where tools were limited.',
-    replacedBy:
-      'Polyalphabetic ciphers, mechanical cipher machines, and eventually modern symmetric cryptography.',
+    hook: '400 septillion keys, undone by counting letters.',
+    usedFor: 'Letters and diplomacy for centuries, often with extra code words. Mary, Queen of Scots relied on a richer version in 1586, and its decipherment helped convict her.',
+    replacedBy: 'Polyalphabetic ciphers, then rotor machines, then modern block ciphers.',
     summary:
-      'Every A–Z letter is swapped for exactly one other letter, using one secret scrambled alphabet for the whole message—think of a decoder ring that never changes mid-message. It looks more random than Caesar, but the same statistical habits of English (common letters, pairs like TH) still leak through.',
-    origin: { lat: 33.3152, lng: 44.3661, label: 'Baghdad — Al-Kindi’s frequency analysis (9th c.)' },
+      'Swap every letter for another using one scrambled alphabet. The number of possible alphabets is enormous, yet the message keeps the rhythm of its language, and that gives it away.',
+    origin: {
+      lat: 33.3152,
+      lng: 44.3661,
+      city: 'Baghdad',
+      label: 'Baghdad: where Al-Kindi wrote down how to break it',
+    },
     invention: {
-      who:
-        'Substitution itself is ancient; **Al-Kindi** (c. 801–873 CE) described frequency-analysis attacks—foundational cryptanalysis.',
-      where: 'Baghdad — Al-Kindi’s frequency analysis (9th c.)',
-      when: 'Heavy European diplomatic use ~1400s–1700s; theory of breaking matured with statistical ideas',
+      who: 'The cipher has no single inventor. The breakthrough belongs to **Al-Kindi** (c. 801–873), who wrote the oldest known description of frequency analysis.',
+      where: 'Used in many places. The marker shows **Baghdad**, home of the attack.',
+      when: 'The cipher is ancient; Al-Kindi’s manuscript dates from around 850',
       narrative:
-        'You permute the alphabet: a **bijection** from plaintext letters to ciphertext letters. Same as Caesar but with an arbitrary permutation instead of a single rotation.',
+        'Al-Kindi’s advice still works: count the symbols in the message, count the letters in ordinary text of the same language, and match the most common to the most common.',
     },
     math: {
       summary:
-        'Let π be a permutation on *n* letters. Encrypt: C = π(P). Decrypt: P = π⁻¹(C). Keyspace size is *n*! (for English, 26! ≈ 2^88 permutations)—huge as a count, but language statistics collapse it.',
-      formulas: [
-        'Key: permutation π on {A,…,Z}; ciphertext letter c = π(p).',
-        'Decryption uses the inverse permutation π⁻¹.',
-      ],
+        'The key is a permutation π of the alphabet. There are 26! of them, about 4 × 10²⁶ or 2⁸⁸, far more than DES has keys. The size of the key space does not save it.',
+      formulas: ['c = π(p)', 'p = π⁻¹(c)', '26! ≈ 2^88.4'],
     },
     implementationSteps: [
-      'Choose a random or keyed permutation of your alphabet (each letter appears exactly once on the “cipher” side).',
-      'Build lookup maps encryptMap[plain] and decryptMap[cipher] for O(1) per character.',
-      'Encrypt by replacing each letter; pass digits/punctuation through or define a policy.',
-      'Validate: permutation must be one-to-one (no duplicate ciphertext symbols).',
-      'For analysis homework: count ciphertext letter frequencies and align to English ETAOIN….',
+      'Write the alphabet, then a scrambled alphabet below it. Every letter must appear exactly once.',
+      'Build two lookup tables, one for each direction.',
+      'Replace each letter by the one below it.',
+      'A memorable key: write a keyword without repeats, then the unused letters.',
+      'To break it: match letter counts to English, then keep swapping pairs that make the text read better.',
     ],
     flaws:
-      'Patterns of language remain: single-letter frequencies, digrams (TH, HE), trigrams, double letters, and word lengths all leak. Short keys are not the issue—the permutation is huge—but **redundancy in human language** is. Homophonic substitution (multiple symbols for E) helps a little but still leaks structure.',
+      'One plaintext letter always becomes the same ciphertext letter. Letter counts, pairs such as TH, doubled letters and word lengths all survive the disguise.',
     classicalBreak:
-      'For typical English messages of a few hundred letters, automated frequency and n-gram scoring recovers π in minutes to hours. Interactive solvers combine statistics with dictionary checks. Short messages are harder but often still breakable with crib dragging if you guess a word like THE or ATTACK.',
-    quantumBreak:
-      'Grover searches unstructured keys in ~√N time, but the effective attack is **not** enumerating 26! keys—it is hill-climbing on statistical plausibility. Quantum oracles for “is this full permutation correct?” are not the practical path. Quantum computers do not remove linguistic structure.',
-    codeTitle: 'Map letters through a permutation table',
-    code: `const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-const shuffled  = 'QWERTYUIOPASDFGHJKLZXCVBNM' // example key
-
-function substEncrypt(text) {
-  const map = Object.fromEntries(
-    [...alphabet].map((a, i) => [a, shuffled[i]])
-  )
-  return [...text.toUpperCase()]
-    .map((c) => map[c] ?? c)
-    .join('')
-}`,
+      'A few hundred letters are usually enough for a computer to solve it in well under a second. Very short messages are harder because the statistics are thin, and may have more than one sensible reading.',
+    quantumBreak: 'No quantum computer needed. The attack climbs towards readable text instead of searching all 26! keys.',
+    timeToBreak: 'Under a second, given a few hundred letters',
+    codeTitle: 'Swap letters through a scrambled alphabet',
+    code: SNIPPETS.substitution,
   },
   {
     id: 'vigenere',
     title: 'Vigenère cipher',
-    timeline: '~1553–1860s',
+    short: 'Vigenère',
+    timeline: '1553–1860s',
     sortYear: 1553,
     kind: 'symmetric',
     effectivenessRank: 3,
-    effectivenessLabel: 'So-so (depends on key)',
-    usedFor:
-      'Diplomatic and military messages when a repeating keyword was practical and frequency analysis was less widespread.',
-    replacedBy:
-      'Longer, non-repeating keys (conceptually OTP), then mechanical/electronic systems and modern ciphers.',
+    effectivenessLabel: 'Weak when the key repeats',
+    hook: 'The indecipherable cipher, until someone noticed the rhythm.',
+    usedFor: 'Diplomatic and military messages, right up to the Confederate side in the American Civil War.',
+    replacedBy: 'Keys that never repeat (the one-time pad), rotor machines, then modern ciphers.',
     summary:
-      'You pick a short password and repeat it under the message; each password letter picks a different Caesar shift for that position—so the cipher keeps changing instead of one fixed shift. It was once thought unbreakable until people learned to detect the length of the repeating pattern and break each column like a simple Caesar.',
-    origin: { lat: 48.8566, lng: 2.3522, label: 'France — Blaise de Vigenère (published 1586, Paris)' },
+      'A keyword chooses a different Caesar shift for each letter in turn. The same E can come out as several different letters, which flattens the counts that Al-Kindi used. For three centuries it was called the indecipherable cipher.',
+    origin: { lat: 45.4408, lng: 12.3155, city: 'Venice', label: 'Venice: Bellaso’s booklet of 1553' },
+    also: [{ lat: 48.8566, lng: 2.3522, city: 'Paris', label: 'Paris: Vigenère’s treatise, 1586' }],
     invention: {
-      who:
-        '**Blaise de Vigenère** published the tabular form in *Traicté des Chiffres* (1586). Earlier related ideas (Bellaso) exist—history is messy.',
-      where: 'France — Blaise de Vigenère (published 1586, Paris)',
-      when: 'European peak reputation ~16th–19th century; broken in practice once periodicity analysis matured',
+      who: '**Giovan Battista Bellaso** published the repeating-keyword cipher. **Blaise de Vigenère** described a stronger autokey cipher and got the credit in the 19th century.',
+      where: 'Bellaso’s booklet appeared in **Venice**; Vigenère’s treatise in **Paris**',
+      when: '1553 (Bellaso) and 1586 (Vigenère)',
       narrative:
-        'Think of *m* parallel Caesar ciphers: key letter Kᵢ sets shift for plaintext letter i; key repeats every |key| positions.',
+        'Charles Babbage broke it privately in the mid-1800s and never published. **Friedrich Kasiski** printed a general method in 1863: find the length of the keyword, and the cipher falls apart into simple Caesar ciphers.',
     },
     math: {
       summary:
-        'If key letter has index *k* and plaintext index *p*, ciphertext index *c* ≡ *p* + *k* (mod 26). Each key letter selects one of 26 Caesar streams.',
-      formulas: [
-        'cᵢ ≡ pᵢ + k_{i mod |key|} (mod 26)',
-        'Period equals keyword length if keyword is not self-overlapping in a shortening way',
-      ],
+        'Message letter i is shifted by key letter i mod m, where m is the length of the keyword. Every m-th letter therefore shares one Caesar shift.',
+      formulas: ['cᵢ = (pᵢ + k[i mod m]) mod 26', 'pᵢ = (cᵢ − k[i mod m]) mod 26', 'IC ≈ 0.066 English, 0.038 random'],
     },
     implementationSteps: [
-      'Strip key to letters only; expand mentally as infinite repetition KEYKEYKEY….',
-      'Walk plaintext left-to-right; for each letter, take next key letter (skip key chars for non-letters if you want alignment, or only advance on letters—pick a convention and document it).',
-      'Add indices mod 26; subtract mod 26 to decrypt.',
-      'To attack: estimate period with Kasiski or index of coincidence; split ciphertext into *m* columns; each column is Caesar.',
-      'If key length ≈ message length and key is random: approaches OTP strength (see one-time pad).',
+      'Reduce the keyword to letters and repeat it below the message.',
+      'Find the message letter’s column and the key letter’s row in the table.',
+      'Write down the letter where they cross. That is one Caesar shift.',
+      'Move the key on only when you have used it on a letter.',
+      'To break it: find the period with the **index of coincidence**, then solve each column as a Caesar cipher.',
     ],
     flaws:
-      'If the keyword is short or repeats, ciphertext is **periodic**. Kasiski examination (repeated fragments) and the **index of coincidence** estimate the period *m*, then each column is simple monoalphabetic/Caesar. Long repeating keys still leak periodic structure unless length matches message and randomness is high.',
+      'The keyword repeats, so the shifts repeat. Split the text into columns at the right period and each column is just a Caesar cipher again.',
     classicalBreak:
-      'Short keys: seconds to minutes after period recovery. Key length 6 with a long message: automated solvers try periods 1…40, score columns as Caesar, then refine. Random key as long as the message: not breakable by this route (that is essentially OTP).',
+      'With a short keyword and a few hundred letters, instant. The defence weakens as the message grows compared with the key.',
     quantumBreak:
-      'The weakness is **periodicity and key reuse**, not unstructured search over key strings. Shor/Grover do not replace Kasiski-style reasoning. If the key is truly random and never repeats, quantum adversaries still face one-time-pad assumptions (not ciphertext-only break).',
-    codeTitle: 'Repeat keyword to pick shifts',
-    code: `function vigenere(text, key) {
-  const A = 65
-  const k = key.toUpperCase().replace(/[^A-Z]/g, '')
-  if (!k) return text.toUpperCase()
-  let ki = 0
-  return [...text.toUpperCase()]
-    .map((c) => {
-      if (c < 'A' || c > 'Z') return c
-      const shift = k.charCodeAt(ki % k.length) - A
-      ki++
-      const x = c.charCodeAt(0) - A
-      return String.fromCharCode(A + ((x + shift) % 26))
-    })
-    .join('')
-}`,
+      'Unnecessary. And if the key is truly random, as long as the message and used once, this becomes a one-time pad that no computer can break.',
+    timeToBreak: 'Instant, for a short key and a long message',
+    codeTitle: 'Repeat a keyword to choose each shift',
+    code: SNIPPETS.vigenere,
   },
   {
     id: 'otp',
     title: 'One-time pad',
-    timeline: '~1917–present',
+    short: 'One-time pad',
+    timeline: '1882 / 1917–today',
     sortYear: 1917,
     kind: 'symmetric',
-    effectivenessRank: 7,
-    effectivenessLabel: 'Perfect (if used correctly)',
-    usedFor:
-      'High-security channels where pre-shared key material is feasible (some military/intelligence use-cases).',
-    replacedBy:
-      'For most internet use, OTP is replaced by key exchange + symmetric encryption (e.g. PQC/ECDHE + AES) because distributing pad material is impractical.',
+    effectivenessRank: 8,
+    effectivenessLabel: 'Perfect, if never reused',
+    hook: 'The only cipher proven unbreakable. Use the pad twice and it collapses.',
+    usedFor: 'Diplomats, spies and high-security links that can afford to deliver key material by hand.',
+    replacedBy: 'Not beaten, just impractical. Most systems share a short key and use AES or ChaCha20 instead.',
     summary:
-      'You XOR each bit of the message with a bit from a pad that is as long as the message, truly random, and never used again—like covering a picture with noise where only someone with the identical noise sheet can subtract it off. Done right, no amount of computing power can recover the message from ciphertext alone; the hard part is safely delivering pads as long as all your secrets.',
-    origin: { lat: 40.7128, lng: -74.006, label: 'USA — Gilbert Vernam (AT&T, 1917); Mauborgne (never reuse)' },
+      'Combine each bit of the message with a random bit from a pad that is as long as the message and used once. Every message of that length is then equally possible, so the ciphertext tells an eavesdropper nothing but its length.',
+    origin: { lat: 40.7128, lng: -74.006, city: 'New York', label: 'New York: Vernam’s cipher at AT&T' },
+    also: [{ lat: 38.5816, lng: -121.4944, city: 'Sacramento', label: 'Sacramento: Frank Miller’s earlier pad, 1882' }],
     invention: {
-      who:
-        '**Gilbert Vernam** (1917, AT&T) for the XOR teletype idea; **Joseph Mauborgne** argued pads must be random and **never reused**. Shannon later proved perfect secrecy.',
-      where: 'USA — Gilbert Vernam (AT&T, 1917); Mauborgne (never reuse)',
-      when: '1917 onward; Shannon’s proof ~1949',
+      who: '**Gilbert Vernam** of AT&T built the teleprinter version, and **Joseph Mauborgne** saw the key must be random and never repeat. **Frank Miller**, a Sacramento banker, had described a one-time pad in 1882.',
+      where: 'New York, with Miller’s earlier idea in Sacramento',
+      when: '1917 (patent granted in 1919); Shannon’s proof published in 1949',
       narrative:
-        'Ciphertext is plaintext XOR’d with a pad of the same length. If the pad is uniform random, independent, and one-time, every plaintext of that length is equally likely given ciphertext—no information leaks.',
+        '**Claude Shannon** proved it perfectly secret, and that any perfectly secret cipher needs at least as much key as message. Soviet agents reused pad pages in the 1940s, and the US Venona project read some of their traffic as a result.',
     },
     math: {
       summary:
-        'For bits: cᵢ = pᵢ ⊕ kᵢ with kᵢ i.i.d. fair coin flips. XOR is involutory: pᵢ = cᵢ ⊕ kᵢ. For mod-26 letters, use addition mod 26 with uniform key letters—same idea.',
-      formulas: ['c = p ⊕ k (bitwise XOR)', 'Decryption: p = c ⊕ k'],
+        'XOR gives 1 when two bits differ. Applying the same pad twice cancels it out, so encrypting and decrypting are the same step.',
+      formulas: ['c = p ⊕ k', 'p = c ⊕ k', 'Reused pad: c₁ ⊕ c₂ = p₁ ⊕ p₂'],
     },
     implementationSteps: [
-      'Generate pad from a **cryptographically secure** RNG (not rand()).',
-      'Pad length ≥ plaintext length; if shorter, you must not repeat—generate more pad.',
-      'Encrypt: XOR (bytes) or add mod alphabet size (letters).',
-      'Destroy pad material after use; never reuse pad on a second message (two-time pad is breakable with crib dragging).',
-      'Distribution problem: you must deliver as much secret key as you have secret data—impractical for the open web.',
+      'Get a pad from a **true or cryptographic** random source, never Math.random.',
+      'Make it at least as long as the message.',
+      'XOR message and pad, bit by bit.',
+      'Deliver the pad to the receiver in advance by a safe route. This is the hard part.',
+      'Destroy the pad after one use, and authenticate the message some other way.',
     ],
     flaws:
-      'Pad must be as long as **all** traffic you protect, never reused, and drawn from true randomness. Storage and physical transfer of pad material dominate cost. Any reuse (VENONA-style) or pseudo-random pad collapses security. Operational mistakes dominate real-world failure.',
+      'You need as much secret key as you have secrets. The pad also gives no protection against tampering: flip a ciphertext bit and the same message bit flips. Reuse removes the key completely.',
     classicalBreak:
-      'With correct use: **no** ciphertext-only information-theoretic break exists. If pad repeats, XORing two ciphertexts removes the key and exposes p₁ ⊕ p₂—often trivially broken with language. Bad RNG: pad may be predictable.',
-    quantumBreak:
-      'Still no ciphertext-only break against a proper OTP. Quantum key distribution (QKD) is a different topic—it secures **key transport**, not OTP math itself. If you reuse pads or leak key bits, quantum adversaries exploit the same human errors.',
-    codeTitle: 'XOR bytes with secret pad (concept)',
-    code: `function xorBytes(msg, pad) {
-  if (msg.length !== pad.length) throw new Error('length mismatch')
-  return Uint8Array.from(msg, (b, i) => b ^ pad[i])
-}
-
-// msg and pad must be same length; pad never reused.`,
+      'Used properly: impossible, with any amount of computing. Used twice: XOR the two ciphertexts, the pad disappears, and the two messages can be teased apart.',
+    quantumBreak: 'Still impossible when used properly. The proof is about information, not computing power, so faster machines change nothing.',
+    timeToBreak: 'Never, if every pad is random and used once',
+    codeTitle: 'XOR with a pad, and what reuse reveals',
+    code: SNIPPETS.otp,
   },
   {
     id: 'des',
     title: 'DES',
-    timeline: '~1973–1999',
-    sortYear: 1973,
+    short: 'DES',
+    timeline: '1977–2005',
+    sortYear: 1977,
     kind: 'symmetric',
     effectivenessRank: 4,
-    effectivenessLabel: 'Obsolete',
-    usedFor:
-      'Banking, ATMs, and early commercial cryptography; historical influence on later standards.',
-    replacedBy:
-      '3DES as a stopgap, then AES as the modern symmetric standard (plus safer modes and authenticated encryption).',
+    effectivenessLabel: 'Broken by brute force',
+    hook: 'Sixteen rounds of crossing halves. Superb mixing, too few keys.',
+    usedFor: 'Bank networks, cash machines and commercial products for a quarter of a century.',
+    replacedBy: 'Triple DES as a stopgap, then AES.',
     summary:
-      'DES splits each 64-bit chunk into two halves and, for sixteen rounds, mixes one half with keyed scrambling and XORs into the other—ping-pong style—so influence spreads across the block. It was the first widely standardized modern block cipher, but its 56-bit key is far too small for today’s hardware; we keep it in lessons because the Feistel pattern influenced everything that followed.',
-    origin: { lat: 41.2707, lng: -73.7776, label: 'IBM Yorktown Heights, NY — Feistel / DES design lineage' },
+      'DES cuts a 64-bit block into two halves. In each of 16 rounds one half is scrambled with a round key and XORed into the other, then the halves trade places. The design held up well. Its 56-bit key did not.',
+    origin: { lat: 41.2707, lng: -73.7776, city: 'Yorktown Heights', label: 'Yorktown Heights, New York: IBM Research, home of Feistel’s work' },
     invention: {
-      who:
-        'IBM team (including **Horst Feistel**); NSA influenced S-boxes; standardized as FIPS **DES** (NBS, 1977).',
-      where: 'IBM Yorktown Heights, NY — Feistel / DES design lineage',
-      when: 'Standard published 1977; practical brute-force demos by late 1990s',
+      who: 'An IBM team building on **Horst Feistel’s** Lucifer cipher and led by **Walter Tuchman**, with **Don Coppersmith** among its designers. The NSA advised, and argued for a shorter key.',
+      where: 'IBM in New York State: research in Yorktown Heights, development in Kingston',
+      when: 'Published as FIPS 46 in January 1977; withdrawn in May 2005',
       narrative:
-        'The big idea is to keep the structure symmetric so encrypt and decrypt look alike: each round you run one half through a keyed scramble F, XOR the result into the other half, then swap roles. **Feistel** means decryption reuses the same F with round keys in reverse order—no special inverse function required.',
+        'Outsiders feared that the unexplained S-boxes hid a back door. In fact they had been strengthened against differential cryptanalysis, a technique the public rediscovered around 1990.',
     },
     math: {
       summary:
-        'Block size 64 bits, 56-bit key (+8 parity bits). Each round: (L,R) → (R, L ⊕ F(R, Kᵢ)). F uses expansion, XOR with subkey, S-boxes (nonlinear), permutation.',
-      formulas: [
-        "L' = R",
-        "R' = L ⊕ F(R, Kᵢ)  — then swap roles next round",
-      ],
+        'A Feistel round is reversible whatever F does, because F’s input survives in the other half. F expands 32 bits to 48, XORs the round key, squeezes them through eight S-boxes and permutes the result.',
+      formulas: ['Lᵢ = Rᵢ₋₁', 'Rᵢ = Lᵢ₋₁ ⊕ F(Rᵢ₋₁, Kᵢ)', '2⁵⁶ ≈ 7.2 × 10¹⁶ keys'],
     },
     implementationSteps: [
-      'Implement PC-1/PC-2 permutations and subkey schedule from the standard (16 round keys).',
-      'Build F(): expand 32→48, XOR with Ki, 8 S-boxes → 32 bits, P permutation.',
-      'Run 16 Feistel rounds; apply initial/final permutations (IP/FP) per spec.',
-      'Never roll your own DES for production—use AES—but implement once to learn Feistel vs SPN.',
-      'Compare 3DES (EDE, larger effective key) and why birthday bounds on 64-bit blocks hurt huge volumes (Sweet32 class issues in legacy TLS).',
+      'Pick 56 of the 64 key bits (the rest are parity) and derive sixteen 48-bit round keys.',
+      'Shuffle the block with the initial permutation and split it into L and R.',
+      'For each round: compute **F(R, Kᵢ)**, XOR it into L, swap the halves.',
+      'Undo the last swap and apply the final permutation.',
+      'To decrypt, run the same machine with the round keys in reverse order.',
     ],
     flaws:
-      '56-bit key invites brute force. 64-bit block size implies birthday bound ~2³² blocks for collision-style attacks in some modes when encrypting enormous traffic under one key. Design secrecy around S-boxes historically worried people, but differential/linear cryptanalysis research showed margins were tightened deliberately.',
+      'The key has only 56 bits. The 64-bit block is a second problem: after about 2³² blocks under one key, repeats begin to leak information (the 2016 Sweet32 attack).',
     classicalBreak:
-      'EFF’s Deep Crack (~1998) and COPACOBANA-class FPGAs showed DES keys fall within days given budget. Modern GPUs clusters can exhaust 2⁵⁶ keys for targeted jobs in reasonable wall-clock time. Hence AES and larger keys.',
+      'Volunteers took 96 days in 1997. The EFF’s purpose-built Deep Crack needed 56 hours in 1998, and 22 hours 15 minutes together with distributed.net in January 1999. By 2006 a roughly $10,000 FPGA machine averaged under nine days.',
     quantumBreak:
-      '**Grover** search: unstructured key search in ~√(2⁵⁶) ≈ 2²⁸ “oracle queries” in a simplified model—still enormous in practice without a huge fault-tolerant QC. Quantum does **not** polynomially break DES like Shor breaks RSA; it just shifts symmetric security margins (~halve effective bits in rough threat planning).',
-    codeTitle: 'Conceptual Feistel round (simplified)',
-    code: `// One Feistel half-round: L' = R; R' = L XOR F(R, subkey)
-function feistelHalf(L, R, F) {
-  return { L: R, R: L ^ F }
-}
-// DES runs 16 rounds with a carefully designed F using S-boxes.`,
+      'Grover’s algorithm would need about 2²⁸ steps in theory. Nobody would bother: ordinary hardware already does the job.',
+    timeToBreak: 'About a day on dedicated hardware',
+    codeTitle: 'A Feistel network that undoes itself',
+    code: SNIPPETS.des,
+  },
+  {
+    id: 'rsa',
+    title: 'RSA public-key encryption',
+    short: 'RSA',
+    timeline: '1977–today',
+    sortYear: 1977.5,
+    kind: 'asymmetric',
+    effectivenessRank: 5,
+    effectivenessLabel: 'Strong today, not against quantum',
+    hook: 'Publish the lock, keep the key. Multiplying is easy, un-multiplying is not.',
+    usedFor: 'Digital signatures and certificates, secure email, and, before TLS 1.3, sending session keys to websites.',
+    replacedBy: 'Elliptic curves for most new uses, and now post-quantum algorithms.',
+    summary:
+      'Anyone can lock a message with your public key, but only your private key opens it. Two people who have never met can communicate secretly. The security rests on how hard it is to split a huge number into its two prime factors.',
+    origin: { lat: 42.3601, lng: -71.0942, city: 'Cambridge, MA', label: 'Cambridge, Massachusetts: Rivest, Shamir and Adleman at MIT' },
+    also: [{ lat: 51.8994, lng: -2.0783, city: 'Cheltenham', label: 'Cheltenham: Clifford Cocks at GCHQ, 1973 (secret until 1997)' }],
+    invention: {
+      who: '**Ron Rivest, Adi Shamir and Leonard Adleman**. **Clifford Cocks** had found an equivalent method at GCHQ in 1973, kept secret until 1997.',
+      where: 'MIT, Cambridge, Massachusetts',
+      when: 'Devised in 1977, published in 1978',
+      narrative:
+        'Whitfield Diffie and Martin Hellman had proposed public-key cryptography in 1976 without a complete encryption scheme. RSA supplied one, and later made online shopping plausible.',
+    },
+    math: {
+      summary:
+        'Choose primes p and q, and publish n = p·q with an exponent e. The private exponent d undoes e, but finding it from the public key requires, as far as anyone knows, factoring n.',
+      formulas: ['n = p·q     φ = (p−1)(q−1)', 'e·d ≡ 1 (mod φ)', 'c = mᵉ mod n     m = cᵈ mod n'],
+    },
+    implementationSteps: [
+      'Generate two large random primes and multiply them. Real keys use n of 2048 bits or more.',
+      'Pick **e**, usually 65537, sharing no factor with φ.',
+      'Compute **d** with the extended Euclidean algorithm.',
+      'Raise to a power by square-and-multiply, in constant time.',
+      'Never encrypt raw numbers. Use **OAEP** padding for encryption and **PSS** for signatures.',
+    ],
+    flaws:
+      'Textbook RSA, as shown here, is not secure: the same message always gives the same ciphertext. Weak random primes and bad padding have broken real systems. It is also slow, so it only ever protects a short key.',
+    classicalBreak:
+      'The largest RSA challenge number factored publicly is **RSA-896** (270 digits), in September 2026, on a large GPU cluster. That puts 1024-bit keys within reach of big organisations. 2048 bits remains far out of reach of known classical methods.',
+    quantumBreak:
+      '**Shor’s algorithm** would factor n efficiently on a large error-corrected quantum computer. Nobody has one. A 2025 estimate put RSA-2048 at under a million noisy qubits running for under a week, and some 2026 designs claim fewer on different hardware. NIST plans to deprecate quantum-vulnerable public-key algorithms after 2030 and disallow them after 2035.',
+    timeToBreak: 'Out of reach at 2048 bits today; about a week on a future quantum computer',
+    codeTitle: 'RSA from two small primes',
+    code: SNIPPETS.rsa,
   },
   {
     id: 'aes',
     title: 'AES (Rijndael)',
-    timeline: '~1997–2001 (selected → standardized)',
-    sortYear: 1997,
+    short: 'AES',
+    timeline: '1998–today',
+    sortYear: 1998,
     kind: 'symmetric',
-    effectivenessRank: 6,
-    effectivenessLabel: 'Modern standard',
-    usedFor:
-      'Bulk encryption everywhere: HTTPS/TLS record encryption, VPNs, disk encryption, messaging, and stored data.',
-    replacedBy:
-      'Not replaced in general—still current. When it changes, it’s usually the mode/protocol around AES (e.g., AEAD choices) or migration to other modern symmetric designs.',
+    effectivenessRank: 7,
+    effectivenessLabel: 'Trusted everywhere',
+    hook: 'Four simple moves on a 4×4 grid, repeated until nothing is left of the message.',
+    usedFor: 'Web traffic, Wi-Fi, disk encryption, messaging, VPNs. Most processors have instructions for it.',
+    replacedBy: 'Nothing. It is still the standard. ChaCha20 is a common alternative where there is no AES hardware.',
     summary:
-      'AES is the symmetric workhorse behind TLS, disk encryption, and most “encrypt this file with a password” flows: two parties share a secret key, then AES scrambles data in 128-bit chunks. Picture repeatedly stirring dye into dough—each “round” substitutes bytes, shuffles them around the block, mixes columns so one byte’s change spreads, then folds in key bits—so patterns from the plaintext are smeared out. Keys are 128, 192, or 256 bits; the famous step names are SubBytes, ShiftRows, MixColumns, and AddRoundKey, repeated about ten to fourteen times.',
-    origin: { lat: 50.8798, lng: 4.7009, label: 'Belgium — Daemen & Rijmen (Rijndael), NIST AES selection' },
+      'AES arranges 16 bytes in a 4×4 grid and stirs them: substitute each byte, slide the rows, mix the columns, add a round key. After two rounds every byte depends on every input byte. AES-128 does ten.',
+    origin: { lat: 50.8798, lng: 4.7005, city: 'Leuven', label: 'Leuven, Belgium: Daemen and Rijmen’s Rijndael' },
+    also: [{ lat: 39.1434, lng: -77.2014, city: 'Gaithersburg', label: 'Gaithersburg: NIST ran the open competition' }],
     invention: {
-      who: '**Joan Daemen** and **Vincent Rijmen** (Rijndael).',
-      where:
-        'NIST AES competition (1997–2001); standardized as **FIPS-197** (Rijndael submission from Belgium).',
-      when: 'Published as AES in 2001',
+      who: '**Joan Daemen** and **Vincent Rijmen**. Their Rijndael cipher beat 14 other entries.',
+      where: 'Belgium. Both studied at KU Leuven. NIST ran the contest from Gaithersburg, Maryland.',
+      when: 'Submitted in 1998, chosen in October 2000, published as FIPS 197 in November 2001',
       narrative:
-        'AES treats a 16-byte block as a 4×4 grid of bytes and, round after round, both confuses values (nonlinear S-box) and spreads them across the whole grid so local changes become global—like stirring until one drop of ink tints the whole bucket. **SPN** (substitution–permutation network) names that pattern: SubBytes, ShiftRows, MixColumns, then XOR with round key material.',
+        'After the suspicion around DES, NIST chose its replacement in the open. Cryptographers around the world attacked the finalists for years, and that public scrutiny is a large part of why AES is trusted.',
     },
     math: {
       summary:
-        'State is 4×4 bytes in GF(2⁸). SubBytes is an affine transform over the field; MixColumns multiplies columns by a fixed MDS matrix; AddRoundKey XORs expanded key material.',
-      formulas: [
-        'Round (except last): SubBytes → ShiftRows → MixColumns → AddRoundKey',
-        'Last round drops MixColumns',
-      ],
+        'Bytes are elements of the finite field GF(2⁸). SubBytes takes an inverse in the field, the only non-linear step. MixColumns multiplies each column by a fixed matrix, so one changed byte changes all four.',
+      formulas: ['SubBytes → ShiftRows → MixColumns → AddRoundKey', 'Last round skips MixColumns', 'Rounds: 10, 12 or 14 for 128, 192 or 256-bit keys'],
     },
     implementationSteps: [
-      'Implement SubBytes with the AES S-box and inverse for decryption.',
-      'ShiftRows: row r rotates left by r positions.',
-      'MixColumns as matrix multiply in GF(2⁸) with fixed polynomial; inverse for decrypt.',
-      'Key expansion: generate round words; handle 10/12/14 rounds for 128/192/256-bit keys.',
-      'Use a **mode** (CTR, GCM) for multi-block messages; prefer **AEAD** (e.g. AES-GCM) for confidentiality + integrity.',
+      'Expand the key into one 16-byte round key per round, plus one.',
+      'XOR the first round key into the block.',
+      'Each round: **SubBytes, ShiftRows, MixColumns, AddRoundKey**.',
+      'Leave out MixColumns in the last round.',
+      'Handle long messages with an authenticated mode such as **AES-GCM**, with a fresh nonce every time.',
     ],
     flaws:
-      'No practical break of full AES with standard key sizes. Risks are almost always **usage**: ECB mode leaks patterns, nonce reuse in GCM is catastrophic, weak passwords → keys, side-channel leaks in software (timing in table lookups—mitigated by bitslicing or hardware), and **Grover** margin planning for quantum threat models.',
+      'The cipher is sound; misuse is not. ECB mode shows patterns through the encryption, a repeated GCM nonce is disastrous, and careless software can leak the key through timing.',
     classicalBreak:
-      'Best public attacks shave off a few rounds in academic models; full AES-128 at 10 rounds is not broken. Energy/cost to brute-force 2¹²⁸ keys is absurdly beyond planetary scale. AES-256 is even larger.',
+      'The best published attack on full AES-128 needs about 2¹²⁶ steps, barely less than trying all 2¹²⁸ keys. Testing a trillion keys a second, that would take about 10¹⁹ years.',
     quantumBreak:
-      '**Grover** suggests ~√ speedup for unstructured key search: planners sometimes **halve** symmetric bit-strength in rough comparisons (AES-128 ~ “64-bit classical feel” for worst-case planning—not literal seconds). No known polynomial quantum break of AES itself, unlike Shor vs RSA.',
-    codeTitle: 'High-level round structure (pseudocode)',
-    code: `// Each round (simplified naming):
-function aesRound(state, roundKey) {
-  state = subBytes(state)      // non-linear S-box per byte
-  state = shiftRows(state)     // permute rows
-  state = mixColumns(state)    // linear mix (omitted last round)
-  state = addRoundKey(state, roundKey) // XOR with expanded key
-  return state
-}`,
-  },
-  {
-    id: 'rsa',
-    title: 'RSA & public-key idea',
-    timeline: '~1977–present',
-    sortYear: 1977,
-    kind: 'asymmetric',
-    effectivenessRank: 5,
-    effectivenessLabel: 'Strong today (not PQ-safe)',
-    usedFor:
-      'Certificates, signatures, key exchange (historically), and public-key encryption in systems like HTTPS, PGP, and SSH.',
-    replacedBy:
-      'ECC (elliptic-curve crypto) is common today for efficiency; post-quantum KEMs/signatures are being adopted for future quantum resistance.',
-    summary:
-      'You publish a public key like an open padlock anyone can snap shut, but only your private key opens it—so strangers can encrypt mail to you or check your signature without ever learning your secret. Under the hood it uses clever math with huge numbers (multiplying two primes is easy; factoring the product is believed hard for classical computers). Real systems wrap short messages in padding and usually use RSA only to set up a fast symmetric key.',
-    origin: { lat: 42.3601, lng: -71.0923, label: 'MIT — Rivest, Shamir, Adleman (1977 public)' },
-    invention: {
-      who:
-        '**Ron Rivest, Adi Shamir, Leonard Adleman** (1978 paper). **Clifford Cocks** (GCHQ, 1973) independently discovered equivalent math; declassified later.',
-      where: 'MIT — Rivest, Shamir, Adleman (1977 public)',
-      when: 'Public description 1977–1978',
-      narrative:
-        'RSA’s trapdoor is grade-school arithmetic pushed to astronomical sizes: multiplying two huge primes to get N is quick, but splitting N back into those primes is believed infeasible for classical computers at modern sizes. Keys pick exponents e and d tied to φ(N) so raising a message to e and then to d (mod N) lands you back where you started—encrypt with the public e, decrypt with the private d.',
-    },
-    math: {
-      summary:
-        'Pick primes p,q; n=pq; φ(n)=(p−1)(q−1). Choose e coprime to φ(n); compute d ≡ e⁻¹ (mod φ(n)). Public (e,n), private d (and factors).',
-      formulas: [
-        'Encrypt: c ≡ mᵉ (mod n)',
-        'Decrypt: m ≡ cᵈ (mod n)',
-        'RSA works for m coprime to n; padding (OAEP) and large n are mandatory in practice',
-      ],
-    },
-    implementationSteps: [
-      'Generate two large random primes (use library—never naive prime search for prod).',
-      'Compute n and φ(n); pick standard e (65537) if gcd(e,φ)=1.',
-      'Compute d with extended Euclidean algorithm.',
-      'For real encryption: encode message with **OAEP**, use modular exponentiation (square-and-multiply), constant-time code.',
-      'For signatures: hash message, sign hash with private key; verify with public key (PSS padding).',
-    ],
-    flaws:
-      'Security reduces to factoring n (and related problems). Tiny keys, bad padding (no OAEP), small e with no padding (broadcast attacks), partial key leak, or flawed RNG for primes are catastrophic. Pure textbook RSA on integers is not secure—**padding and hybrid encryption** (RSA → AES key) dominate TLS.',
-    classicalBreak:
-      '2048-bit RSA is not publicly factored today; GNFS complexity grows sub-exponentially but still far beyond casual effort. Nation-scale resources could target specific keys with huge clusters—still wildly expensive if parameters are modern. ECC often replaces RSA for performance at similar classical strength.',
-    quantumBreak:
-      '**Shor’s algorithm** factors integers in polynomial time on a large **fault-tolerant** quantum computer, breaking RSA and (separately) discrete log ECC. Calendar-year timelines are uncertain; **PQC migration** is about captured ciphertext today decrypted tomorrow (“harvest now, decrypt later”).',
-    codeTitle: 'Toy RSA with tiny primes (education only)',
-    code: `const p = 17, q = 19
-const n = p * q          // 323 — real RSA uses 2048+ bit n
-const phi = (p - 1) * (q - 1)
-const e = 7              // public exponent (coprime to phi)
-// Find d with e*d ≡ 1 (mod phi)  →  d = 247 for this toy
-
-function modPow(a, exp, m) {
-  let r = 1n
-  let b = BigInt(a) % m
-  let e = BigInt(exp)
-  while (e > 0n) {
-    if (e & 1n) r = (r * b) % m
-    b = (b * b) % m
-    e >>= 1n
-  }
-  return Number(r)
-}
-
-// encrypt m: c = m^e mod n   decrypt: m = c^d mod n`,
+      'Grover’s algorithm cuts 2¹²⁸ trials to about 2⁶⁴ steps on paper. They must run one after another and parallelise badly, so the real cost is far higher. AES-256 leaves an ample margin.',
+    timeToBreak: 'No practical attack known',
+    codeTitle: 'All of AES-128, checked against FIPS 197',
+    code: SNIPPETS.aes,
   },
   {
     id: 'pqc',
     title: 'Post-quantum cryptography',
-    timeline: '~2016–2024+ (standardization → rollout)',
+    short: 'Post-quantum',
+    timeline: '2016–today',
     sortYear: 2016,
     kind: 'asymmetric',
-    effectivenessRank: 8,
-    effectivenessLabel: 'Future-facing',
-    usedFor:
-      'Replacing or augmenting RSA/ECC in key exchange and signatures so captured traffic stays safe even against future quantum computers.',
-    replacedBy:
-      'This is the replacement path for RSA/ECC in many protocols; early deployments are often hybrid (classical + PQ).',
+    effectivenessRank: 6,
+    effectivenessLabel: 'Built to outlast quantum',
+    hook: 'Hide the secret in a little noise, in a space with hundreds of dimensions.',
+    usedFor: 'Key exchange in browsers, messaging and cloud services, usually alongside an elliptic curve.',
+    replacedBy: 'It is the replacement. More families are being standardised in case one of them fails.',
     summary:
-      'Post-quantum crypto is a new generation of public-key math (lattices, big hashes, error-correcting codes, and similar structures) chosen so today’s best quantum algorithms do not get the easy wins they get against RSA and ECC. Think of retiring a lock design because someone invented a master key—PQC is the new lock. Browsers and VPNs often run classical and PQ key exchange together (“hybrid”) during the transition.',
-    origin: { lat: 39.1357, lng: -77.2203, label: 'NIST (Gaithersburg, MD) — PQC standardization process' },
+      'Shor’s algorithm would break RSA and elliptic curves, so public-key cryptography needs different hard problems. The leading one is learning with errors: equations that would be easy to solve, if each answer were not slightly wrong.',
+    origin: { lat: 39.1434, lng: -77.2014, city: 'Gaithersburg', label: 'Gaithersburg, Maryland: NIST’s open competition' },
+    also: [{ lat: 40.7295, lng: -73.9965, city: 'New York', label: 'Learning with errors: Oded Regev, 2005 (now at NYU)' }],
     invention: {
-      who:
-        '**NIST PQC process** (2016–2024+) selected modules-lattice KEM (**ML-KEM**/Kyber) and signatures (**ML-DSA**, **SLH-DSA**). Many international researchers contributed schemes and analysis.',
-      where: 'NIST (Gaithersburg, MD) — PQC standardization process',
-      when: 'Standards published in 2024; industry rollout ongoing',
+      who: 'International teams competing in a process run by **NIST**. **Oded Regev** introduced learning with errors in 2005; ML-KEM grew out of the **CRYSTALS-Kyber** submission.',
+      where: 'Worldwide. The marker shows NIST in Gaithersburg, Maryland.',
+      when: 'Call for proposals in 2016; first three standards published on 13 August 2024',
       narrative:
-        'Where RSA leans on “hard factoring,” PQ schemes lean on other problems—finding short vectors in noisy lattices, big hash trees, decoding random codes—that today’s quantum shortcuts do not obviously crack. **Kyber-style** KEMs wrap a small shared secret inside structured linear algebra with noise; **SPHINCS+** leans almost entirely on hash functions. The field is younger than RSA, so standards and libraries matter more than ever.',
+        'The standards are **ML-KEM** (FIPS 203) for key exchange, and **ML-DSA** (FIPS 204) and **SLH-DSA** (FIPS 205) for signatures. FN-DSA (FIPS 206) is still in development, and HQC was chosen in 2025 as a backup. In 2026 about 73% of human web connections to Cloudflare used post-quantum key exchange.',
     },
     math: {
       summary:
-        'Example lattice idea (cartoon): public key hides a structured lattice with a trapdoor; encapsulation adds noise so only the holder of the trapdoor recovers the shared secret. Real Kyber uses module-LWE over polynomial rings—implementations are subtle.',
-      formulas: [
-        'KEM API: (c, ss) = Encaps(pk); ss = Decaps(sk, c)',
-        'TLS often: ECDHE shared secret ⊕ KDF(PQ shared secret) for hybrid secrecy',
-      ],
+        'Publish A and b = A·s + e, where s is secret and e is small noise. Finding s from A and b is learning with errors. ML-KEM does this with polynomials instead of plain numbers, which keeps keys small.',
+      formulas: ['b = A·s + e  (mod q)', 'v − u·s ≈ bit · q/2', 'ML-KEM: q = 3329, polynomials of 256 terms'],
     },
     implementationSteps: [
-      'Do **not** invent parameters—use **standardized** ML-KEM / ML-DSA byte formats.',
-      'Integrate a vetted library (e.g. liboqs bindings, BoringSSL/OpenSSL PQ builds) in your language.',
-      'Prefer **hybrid** key agreement (classical + PQ) during transition.',
-      'Plan for larger keys/ciphertexts: measure handshake RTT and certificate sizes.',
-      'Follow NIST / IETF guidance on algorithm suites and deprecation timelines.',
+      'Use a vetted library and the standard parameters: ML-KEM-768 is the usual choice.',
+      'The receiver publishes an encapsulation key (1184 bytes for ML-KEM-768).',
+      'The sender runs **Encaps**, which returns a ciphertext (1088 bytes) and a fresh shared secret.',
+      'The receiver runs **Decaps** to get the same secret, then both use AES or ChaCha20.',
+      'During the changeover combine it with X25519: both secrets feed the key derivation, so an attacker must break both.',
     ],
     flaws:
-      'Younger deployed history than RSA; implementations must resist side channels. Keys and messages are bigger than ECC. Protocol ecosystem complexity—every TLS client/server must agree. Some schemes (stateful hashes) need careful state management if used.',
+      'Keys and messages are larger than elliptic-curve ones, and implementations must resist side channels. The mathematics is younger than factoring, which is why hybrids and backup families matter.',
     classicalBreak:
-      'Security targets are aligned with best known **classical** attacks on each family (lattice reduction, Gröbner bases where relevant, etc.). Parameters chosen with margins; cryptanalysis continues openly.',
+      'No practical attack is known at the standard sizes. Cost estimates still shift as lattice attacks improve, so the parameters include a margin.',
     quantumBreak:
-      'Goal is resistance to **Shor** and related hidden-subgroup attacks that break RSA/ECC. No polynomial quantum break is known for the standardized lattice KEM problem at chosen parameters, but research is active—crypto agility (algorithm negotiation) matters.',
-    codeTitle: 'Concept: Kyber-style encapsulation (not real params)',
-    code: `// Real Kyber uses structured lattices; conceptually:
-// 1) Server publishes public key pk
-// 2) Client samples random shared secret ss
-// 3) Client sends ciphertext c = Encaps(pk, ss)
-// 4) Server decapsulates: ss = Decaps(sk, c)
-// TLS may combine ECDHE with a PQ KEM for defense in depth.`,
+      'Shor’s algorithm does not apply. In November 2026 researchers at Anthropic published a quasi-polynomial quantum algorithm for structured lattices. It only wins at sizes far beyond real use: a review put its cost against ML-KEM-512 above 2¹⁰⁰⁰ operations. ML-KEM stands, but this is why designs should stay easy to change.',
+    timeToBreak: 'No practical attack known, classical or quantum',
+    codeTitle: 'Hide one bit with learning with errors',
+    code: SNIPPETS.pqc,
   },
 ]
 
